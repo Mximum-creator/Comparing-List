@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Compare Lists</title>
+  <style>
+    body {
+      font-family: "Segoe UI", Arial, sans-serif;
+      background: #f4f6f9;
+      margin: 0;
+      padding: 0;
+    }
+
+    header {
+      background: #4f46e5;
+      color: #fff;
+      padding: 20px;
+      text-align: center;
+      font-size: 24px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+
+    main {
+      padding: 30px;
+      max-width: 1200px;
+      margin: auto;
+    }
+
+    .flex {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .input-wrapper {
+      flex: 1;
+      min-width: 45%;
+    }
+
+    .counter {
+      font-size: 13px;
+      color: #6b7280;
+      margin-bottom: 5px;
+    }
+
+    textarea {
+      width: 100%;
+      height: 200px;
+      padding: 15px;
+      border-radius: 10px;
+      border: 1px solid #ccc;
+      font-size: 15px;
+      background: #fff;
+      resize: vertical;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+    }
+
+    button {
+      padding: 10px 16px;
+      font-size: 14px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      margin: 5px;
+      transition: 0.2s;
+    }
+
+    button.primary {
+      background: #4f46e5;
+      color: white;
+    }
+
+    button.primary:hover {
+      background: #3730a3;
+    }
+
+    button.secondary {
+      background: #e5e7eb;
+      color: #111;
+    }
+
+    button.secondary:hover {
+      background: #d1d5db;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 20px;
+      margin-top: 25px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+
+    .card h3 {
+      margin-top: 0;
+      color: #111827;
+      font-size: 18px;
+      margin-bottom: 10px;
+      border-bottom: 2px solid #f3f4f6;
+      padding-bottom: 8px;
+    }
+
+    .results {
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 12px;
+      min-height: 40px;
+      white-space: pre-wrap;
+      font-size: 14px;
+      color: #111827;
+    }
+
+    footer {
+      text-align: center;
+      padding: 20px;
+      font-size: 13px;
+      color: #6b7280;
+    }
+  </style>
+</head>
+<body>
+  <header>🔍 Compare Two Lists</header>
+  <main>
+    <div class="flex">
+      <div class="input-wrapper">
+        <div class="counter" id="countA">Lines: 0</div>
+        <textarea id="inputA" placeholder="Enter List A (one item per line)" oninput="updateCounts()"></textarea>
+      </div>
+      <div class="input-wrapper">
+        <div class="counter" id="countB">Lines: 0</div>
+        <textarea id="inputB" placeholder="Enter List B (one item per line)" oninput="updateCounts()"></textarea>
+      </div>
+    </div>
+
+    <div style="margin-top:20px; text-align:center;">
+      <button class="primary" onclick="compare()">Compare Lists</button>
+      <button class="secondary" onclick="swapInputs()">⇄ Swap Inputs</button>
+    </div>
+
+    <div class="card">
+      <h3>✅ Exact Matches</h3>
+      <div id="result" class="results"></div>
+    </div>
+
+    <div class="card">
+      <h3>⚠️ Partial Matches (80–99%)</h3>
+      <div id="partialMatches" class="results"></div>
+    </div>
+
+    <div class="card">
+      <h3>❌ Non-matching from A</h3>
+      <div id="nonMatches" class="results"></div>
+    </div>
+
+    <div class="card">
+      <h3>🔁 Duplicate Entries</h3>
+      <div><strong>List A Duplicates:</strong></div>
+      <div id="duplicatesA" class="results"></div>
+      <div><strong>List B Duplicates:</strong></div>
+      <div id="duplicatesB" class="results"></div>
+    </div>
+  </main>
+
+  <footer>Built with ❤️ for smarter text comparison</footer>
+
+  <script>
+    let matches = [];
+    let partialMatches = [];
+    let nonMatches = [];
+
+    // Levenshtein Distance
+    function levenshtein(a, b) {
+      const matrix = [];
+      const aLen = a.length;
+      const bLen = b.length;
+      for (let i = 0; i <= bLen; i++) matrix[i] = [i];
+      for (let j = 0; j <= aLen; j++) matrix[0][j] = j;
+      for (let i = 1; i <= bLen; i++) {
+        for (let j = 1; j <= aLen; j++) {
+          if (b.charAt(i - 1).toLowerCase() === a.charAt(j - 1).toLowerCase()) {
+            matrix[i][j] = matrix[i - 1][j - 1];
+          } else {
+            matrix[i][j] = Math.min(
+              matrix[i - 1][j - 1] + 1,
+              matrix[i][j - 1] + 1,
+              matrix[i - 1][j] + 1
+            );
+          }
+        }
+      }
+      return matrix[bLen][aLen];
+    }
+
+    function similarity(s1, s2) {
+      const distance = levenshtein(s1, s2);
+      const maxLen = Math.max(s1.length, s2.length);
+      return maxLen === 0 ? 1 : (1 - distance / maxLen);
+    }
+
+    function compare() {
+      matches = [];
+      partialMatches = [];
+      nonMatches = [];
+
+      const aList = document.getElementById('inputA').value.trim().split('\n').map(item => item.trim()).filter(Boolean);
+      const bList = document.getElementById('inputB').value.trim().split('\n').map(item => item.trim()).filter(Boolean);
+
+      // Show duplicates
+      const duplicatesA = findDuplicates(aList);
+      const duplicatesB = findDuplicates(bList);
+      document.getElementById('duplicatesA').innerText = duplicatesA.length ? duplicatesA.join('\n') : "No duplicates in List A.";
+      document.getElementById('duplicatesB').innerText = duplicatesB.length ? duplicatesB.join('\n') : "No duplicates in List B.";
+
+      const bSet = new Set(bList.map(x => x.toLowerCase()));
+
+      aList.forEach(item => {
+        const lowerItem = item.toLowerCase();
+
+        if (bSet.has(lowerItem)) {
+          matches.push(item);
+        } else {
+          let bestMatch = null;
+          let bestScore = 0;
+          bList.forEach(bItem => {
+            const score = similarity(item, bItem);
+            if (score > bestScore) {
+              bestScore = score;
+              bestMatch = bItem;
+            }
+          });
+
+          const percent = Math.round(bestScore * 100);
+          if (percent >= 80 && percent < 100) {
+            partialMatches.push({ text: `${item} ⇔ ${bestMatch} (${percent}%)`, score: percent });
+          } else {
+            nonMatches.push(item);
+          }
+        }
+      });
+
+      // Sort partial matches in descending order
+      partialMatches.sort((a, b) => b.score - a.score);
+
+      document.getElementById('result').innerText = matches.join('\n') || "No exact matches found.";
+      document.getElementById('partialMatches').innerText = partialMatches.length ? partialMatches.map(x => x.text).join('\n') : "No partial matches found.";
+      document.getElementById('nonMatches').innerText = nonMatches.join('\n') || "All items matched.";
+
+      updateCounts();
+    }
+
+    function findDuplicates(arr) {
+      const seen = new Set();
+      const duplicates = new Set();
+      arr.forEach(item => {
+        const lower = item.toLowerCase();
+        if (seen.has(lower)) {
+          duplicates.add(item);
+        } else {
+          seen.add(lower);
+        }
+      });
+      return [...duplicates];
+    }
+
+    function swapInputs() {
+      const inputA = document.getElementById("inputA");
+      const inputB = document.getElementById("inputB");
+      const temp = inputA.value;
+      inputA.value = inputB.value;
+      inputB.value = temp;
+      updateCounts();
+    }
+
+    function updateCounts() {
+      const aList = document.getElementById('inputA').value.trim().split('\n').filter(Boolean);
+      const bList = document.getElementById('inputB').value.trim().split('\n').filter(Boolean);
+
+      document.getElementById("countA").innerText = `Lines: ${aList.length}`;
+      document.getElementById("countB").innerText = `Lines: ${bList.length}`;
+    }
+  </script>
+</body>
+</html>
